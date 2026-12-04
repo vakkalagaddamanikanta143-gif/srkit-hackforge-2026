@@ -8,7 +8,7 @@ const CATEGORIES = {
   duo:        { label: "Duo",        fee: 550, min: 2, max: 2, who: "2 members" },
   team:       { label: "Team",       fee: 1000, min: 3, max: 4, who: "3 to 4 members" }
 };
-const PAY = { unpaid: ["Need to pay", "bad"], review: ["Verification pending", "wait"], success: ["Payment success", "good"] };
+const PAY = { unpaid: ["Verification pending", "wait"], review: ["Verification pending", "wait"], success: ["Payment success", "good"] };
 
 const configured = !/YOUR-/.test(CONFIG.SUPABASE_URL + CONFIG.SUPABASE_ANON_KEY);
 const sb = configured ? supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY) : null;
@@ -66,10 +66,10 @@ function downloadCSV(name, rows) {
 function leaderboardTable(rows, rounds, mineId) {
   if (!rows.length) return html`<p class="empty">No scores yet. Teams appear here as soon as judges save marks.</p>`;
   return html`<div class="scroll"><table class="board-table">
-    <thead><tr><th>Rank</th><th>Team</th><th>Domain</th><th>Room</th>${rounds.map(r => html`<th class="num">${r.name}</th>`)}<th class="num">Total</th></tr></thead>
+    <thead><tr><th>Rank</th><th>Team</th><th>Room</th>${rounds.map(r => html`<th class="num">${r.name}</th>`)}<th class="num">Total</th></tr></thead>
     <tbody>${rows.map(x => html`<tr class="${x.team_id === mineId ? "mine" : ""} ${x.rank <= 3 ? "podium" : ""}">
-      <td><b class="rank">${x.rank}</b></td><td><b>${x.team_name}</b><small>${x.code}, ${x.college}</small></td>
-      <td>${x.domain}</td><td>${x.room}</td>${rounds.map(r => html`<td class="num">${x.rounds[r.id] ?? "–"}</td>`)}
+      <td><b class="rank">${x.rank}</b></td><td><b>${x.team_name}</b><small>${x.code}</small></td>
+      <td>${x.room}</td>${rounds.map(r => html`<td class="num">${x.rounds[r.id] ?? "–"}</td>`)}
       <td class="num"><b>${x.total}</b></td></tr>`)}</tbody></table></div>`;
 }
 
@@ -117,7 +117,7 @@ function authScreen(role) {
   const canRegister = role !== "admin";
   let mode = canRegister && location.hash.startsWith("#register") ? "register" : "login";
   const intro = {
-    student: "One account per team. The team leader registers, pays and checks results here.",
+    student: "One account per team. The team leader registers once and checks results here.",
     organiser: "Register as an organiser. You can sign in after the admin approves your account.",
     judge: "Register with the room numbers where you will take presentations. The admin approves your account.",
     admin: "Only the event admin can sign in here."

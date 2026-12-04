@@ -13,20 +13,16 @@ gate("admin", async () => {
   /* ───── Overview ───── */
   async function overview(view) {
     const [[teams, rooms, people], settings] = await Promise.all([all(), q(sb.from("settings").select("*").single())]);
-    const sum = s => teams.filter(t => t.payment_status === s).reduce((n, t) => n + t.fee, 0);
     const count = s => teams.filter(t => t.payment_status === s).length;
     const stat = (label, value, note) => html`<div class="stat"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
     render(view, html`<div class="stats">
         ${stat("Teams", teams.length, teams.reduce((n, t) => n + t.members.length, 0) + " participants")}
-        ${stat("Collected", rupees(sum("success")), count("success") + " teams paid")}
-        ${stat("To verify", count("review"), rupees(sum("review")))}
-        ${stat("Not paid", count("unpaid"), rupees(sum("unpaid")))}
+        ${stat("Payment verified", count("success"), "marked by you")}
+        ${stat("To verify", teams.length - count("success"), "payment not yet marked")}
+        ${stat("Without a number", teams.filter(t => !t.team_no).length, "teams")}
         ${stat("Approvals waiting", people.filter(p => p.status === "pending").length, "organisers and judges")}
         ${stat("Without a room", teams.filter(t => t.payment_status === "success" && !t.room_id).length, "paid teams")}
       </div>
-      <section class="panel"><h2>Teams by domain</h2><div class="bars">${Object.values(DOMAINS).flat().map(d => {
-        const n = teams.filter(t => t.domain === d).length;
-        return html`<div><span>${d}</span><i style="--w:${teams.length ? n / teams.length : 0}"></i><b>${n}</b></div>`; })}</div></section>
       <section class="panel"><h2>Registration</h2><form id="closeform" class="toolbar">
         <label class="inline-label">Last date to register <input type="date" name="closes" value="${settings.registration_closes}" required></label>
         <button class="btn">Save date</button></form></section>`);
@@ -62,49 +58,39 @@ gate("admin", async () => {
   let payFilter = "", search = "";
   async function teamsView(view) {
     const [teams] = await all();
+    teams.sort((a, b) => (a.team_no ?? 1e9) - (b.team_no ?? 1e9) || a.id - b.id);
+    const unnumbered = teams.filter(t => !t.team_no).length;
     render(view, html`<section class="panel"><h2>Teams and payments</h2>
-      <div class="toolbar"><input id="search" type="search" placeholder="Search team, code, UTR or mobile" aria-label="Search" value="${search}">
-        <select id="payfilter" aria-label="Payment status"><option value="">All payments</option>${Object.entries(PAY).map(([k, v]) => html`<option value="${k}" ${k === payFilter ? html`selected` : ""}>${v[0]}</option>`)}</select>
+      <div class="toolbar"><button class="btn" id="number" ${unnumbered ? "" : html`disabled`}>Assign team numbers (${unnumbered} waiting)</button></div>
+      <div class="toolbar"><input id="search" type="search" placeholder="Search team, name or mobile" aria-label="Search" value="${search}">
+        <select id="payfilter" aria-label="Payment status"><option value="">All payments</option><option value="pending" ${payFilter === "pending" ? html`selected` : ""}>Verification pending</option><option value="success" ${payFilter === "success" ? html`selected` : ""}>Payment success</option></select>
         <button class="btn ghost" id="csv">Download all (CSV)</button></div>
       <div id="list"></div></section>`);
     const list = () => {
-      const rows = teams.filter(t => (!payFilter || t.payment_status === payFilter) &&
-        [t.code, t.team_name, t.txn_id, ...t.members.flatMap(m => [m.name, m.phone])].join(" ").toLowerCase().includes(search.toLowerCase()));
+      const rows = teams.filter(t => (!payFilter || (t.payment_status === "success") === (payFilter === "success")) &&
+        [t.code, t.team_name, ...t.members.flatMap(m => [m.name, m.phone])].join(" ").toLowerCase().includes(search.toLowerCase()));
       render($("#list"), rows.length ? html`<div class="scroll"><table>
-        <thead><tr><th>Team</th><th>Members</th><th>Fee and proof</th><th>Status</th><th>Action</th></tr></thead><tbody>
-        ${rows.map(t => html`<tr><td><b>${t.team_name}</b><small>${t.code}, ${t.domain}</small><small>${t.college}</small></td>
+        <thead><tr><th>Team</th><th>Team number</th><th>Members</th><th>Entry</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        ${rows.map(t => html`<tr><td><b>${t.team_name}</b><small>${t.code}</small></td>
+          <td><form class="inline-form" data-number="${t.id}"><input name="no" type="number" min="1" required value="${t.team_no ?? ""}" aria-label="Team number for ${t.code}"><button class="btn small ghost">Save</button></form></td>
           <td>${t.members.map(m => html`<div>${m.name} <small class="inline">${m.phone}</small></div>`)}</td>
-          <td><b>${rupees(t.fee)}</b>${t.txn_id ? html`<small>UTR ${t.txn_id}</small>` : ""}
-            ${t.screenshot_path ? html`<button class="link" data-shot="${t.screenshot_path}">View screenshot</button>` : ""}</td>
+          <td>${CATEGORIES[t.category].label}<small>${rupees(t.fee)}</small></td>
           <td>${payBadge(t.payment_status)}</td>
           <td class="actions">${t.payment_status !== "success"
-              ? html`<button class="btn small" data-pay="${t.id}" data-status="success">Mark paid</button>` : ""}
-            ${t.payment_status !== "unpaid"
-              ? html`<button class="btn small ghost" data-pay="${t.id}" data-status="unpaid">${t.payment_status === "review" ? "Reject proof" : "Undo payment"}</button>` : ""}</td></tr>`)}
+              ? html`<button class="btn small" data-pay="${t.id}" data-status="success">Mark paid</button>`
+              : html`<button class="btn small ghost" data-pay="${t.id}" data-status="unpaid">Undo payment</button>`}</td></tr>`)}
         </tbody></table></div>` : html`<p class="empty">No teams match.</p>`);
+      $$("[data-number]", view).forEach(f => f.onsubmit = e => { e.preventDefault(); rpc(e.submitter, "set_team_number", { p_team: +f.dataset.number, p_no: +f.elements.no.value }, "Team number saved"); });
     };
     list();
+    $("#number").onclick = e => rpc(e.target, "assign_team_numbers", {}, "Team numbers assigned");
     $("#search").oninput = e => { search = e.target.value; list(); };
     $("#payfilter").onchange = e => { payFilter = e.target.value; list(); };
-    $("#csv").onclick = () => downloadCSV("hackforge-teams.csv", [["Code", "Team", "Entry", "Track", "Domain", "College", "Project", "Fee", "Payment", "UTR", "Room", "Member", "Mobile", "Email", "Branch", "Year", "Roll no", "Leader"],
-      ...teams.flatMap(t => t.members.map(m => [t.code, t.team_name, t.category, t.track, t.domain, t.college, t.project_title, t.fee, PAY[t.payment_status][0], t.txn_id, t.rooms?.number, m.name, m.phone, m.email, m.branch, m.year, m.roll_no, m.is_leader ? "yes" : ""]))]);
+    $("#csv").onclick = () => downloadCSV("hackforge-teams.csv", [["Team number", "Registration", "Entry", "Fee", "Payment", "Room", "Member", "Mobile", "Email", "Branch", "Year", "Roll no", "Leader"],
+      ...teams.flatMap(t => t.members.map(m => [t.team_no, t.code, t.category, t.fee, PAY[t.payment_status][0], t.rooms?.number, m.name, m.phone, m.email, m.branch, m.year, m.roll_no, m.is_leader ? "yes" : ""]))]);
     $("#list").onclick = e => {
-      const shot = e.target.closest("[data-shot]"), pay = e.target.closest("[data-pay]");
-      if (shot) {
-        const win = window.open("", "_blank");
-        act(shot, async () => {
-          try { const { signedUrl } = await q(sb.storage.from("payments").createSignedUrl(shot.dataset.shot, 120)); win.location = signedUrl; }
-          catch (err) { win?.close(); throw err; }
-        });
-      }
-      if (pay) {
-        let note = "";
-        if (pay.dataset.status === "unpaid") {
-          note = prompt("Reason shown to the student:", "Payment could not be verified. Please check the transaction ID and upload again.");
-          if (note === null) return;
-        }
-        rpc(pay, "set_payment", { p_team: +pay.dataset.pay, p_status: pay.dataset.status, p_note: note }, "Payment status updated");
-      }
+      const pay = e.target.closest("[data-pay]");
+      if (pay) rpc(pay, "set_payment", { p_team: +pay.dataset.pay, p_status: pay.dataset.status, p_note: "" }, "Payment status updated");
     };
   }
 
@@ -130,8 +116,8 @@ gate("admin", async () => {
         ${!waiting.length ? html`<p class="empty">Every paid team has a room.</p>` : !rooms.length ? html`<p class="empty">Add a room first.</p>` : html`
           <div class="toolbar"><select id="target" aria-label="Room">${rooms.map(r => html`<option value="${r.id}">Room ${r.number} (${r.capacity - teams.filter(t => t.room_id === r.id).length} free)</option>`)}</select>
             <button class="btn" id="assign">Assign selected teams</button><button class="btn ghost" id="auto">Auto-allot all</button></div>
-          <div class="scroll"><table><thead><tr><th><input type="checkbox" id="every" aria-label="Select all"></th><th>Team</th><th>Domain</th><th>College</th></tr></thead>
-          <tbody>${waiting.map(t => html`<tr><td><input type="checkbox" class="pick" value="${t.id}" aria-label="Select ${t.team_name}"></td><td><b>${t.team_name}</b><small>${t.code}</small></td><td>${t.domain}</td><td>${t.college}</td></tr>`)}</tbody></table></div>`}
+          <div class="scroll"><table><thead><tr><th><input type="checkbox" id="every" aria-label="Select all"></th><th>Team</th></tr></thead>
+          <tbody>${waiting.map(t => html`<tr><td><input type="checkbox" class="pick" value="${t.id}" aria-label="Select ${t.team_name}"></td><td><b>${t.team_name}</b><small>${t.code}</small></td></tr>`)}</tbody></table></div>`}
       </section>`);
     $("#roomform").onsubmit = e => { e.preventDefault(); rpc(e.submitter, "save_room", { p_number: e.target.number.value, p_capacity: +e.target.capacity.value }, "Room saved"); };
     $("#every")?.addEventListener("change", e => $$(".pick", view).forEach(c => c.checked = e.target.checked));
@@ -256,8 +242,8 @@ gate("admin", async () => {
         <button class="btn" id="publish">${pub ? "Hide results" : "Publish results"}</button><button class="btn ghost" id="lcsv">Download (CSV)</button></div>
       ${leaderboardTable(rows, rounds)}</section>`);
     $("#publish").onclick = e => rpc(e.target, "update_settings", { p_closes: settings.registration_closes, p_published: !pub }, pub ? "Results hidden" : "Results published");
-    $("#lcsv").onclick = () => downloadCSV("hackforge-leaderboard.csv", [["Rank", "Code", "Team", "College", "Domain", "Room", ...rounds.map(r => r.name), "Total"],
-      ...rows.map(x => [x.rank, x.code, x.team_name, x.college, x.domain, x.room, ...rounds.map(r => x.rounds[r.id]), x.total])]);
+    $("#lcsv").onclick = () => downloadCSV("hackforge-leaderboard.csv", [["Rank", "Code", "Team", "Room", ...rounds.map(r => r.name), "Total"],
+      ...rows.map(x => [x.rank, x.code, x.team_name, x.room, ...rounds.map(r => x.rounds[r.id]), x.total])]);
   }
 
   refresh = tabs({
