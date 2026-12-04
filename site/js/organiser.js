@@ -27,7 +27,7 @@ gate("organiser", async () => {
     const list = () => render($("#list"), teams.filter(matches).length ? html`<div class="scroll"><table>
       <thead><tr><th>Team</th><th>Members</th><th>Payment</th><th>Room</th><th>Arrival</th></tr></thead>
       <tbody>${teams.filter(matches).map(t => html`<tr>
-        <td><b>${t.team_name}</b><small>${t.code}</small></td>
+        <td><b>${t.team_name}</b><small>${t.code}${t.domain ? ", " + t.domain : ""}</small></td>
         <td>${t.members.map(m => html`<div>${m.name} <small class="inline">${m.phone}</small></div>`)}</td>
         <td>${payBadge(t.payment_status)}</td><td>${t.rooms?.number ?? "–"}</td>
         <td><button class="btn small ${t.checked_in_at ? "" : "ghost"}" data-checkin="${t.id}" data-in="${!t.checked_in_at}">${t.checked_in_at ? "Checked in ✓" : "Check in"}</button></td>
@@ -36,8 +36,8 @@ gate("organiser", async () => {
     $("#search").oninput = e => { filter = e.target.value; list(); };
     $("#roomsel").onchange = e => { room = e.target.value; list(); };
     $("#refresh").onclick = e => act(e.target, load);
-    $("#csv").onclick = () => downloadCSV("hackforge-attendance.csv", [["Code", "Team", "Member", "Mobile", "Room", "Payment", "Checked in"],
-      ...teams.filter(matches).flatMap(t => t.members.map(m => [t.code, t.team_name, m.name, m.phone, t.rooms?.number, PAY[t.payment_status][0], when(t.checked_in_at)]))]);
+    $("#csv").onclick = () => downloadCSV("hackforge-attendance.csv", [["Code", "Team", "Domain", "Member", "Mobile", "Room", "Payment", "Checked in"],
+      ...teams.filter(matches).flatMap(t => t.members.map(m => [t.code, t.team_name, t.domain, m.name, m.phone, t.rooms?.number, PAY[t.payment_status][0], when(t.checked_in_at)]))]);
     $("#list").onclick = e => {
       const b = e.target.closest("[data-checkin]");
       if (b) act(b, async () => { await q(sb.rpc("set_checkin", { p_team: +b.dataset.checkin, p_in: b.dataset.in === "true" })); await load(); });

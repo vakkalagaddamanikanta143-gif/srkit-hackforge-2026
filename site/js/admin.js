@@ -80,13 +80,13 @@ gate("admin", async () => {
         </tbody></table></div></section>` : ""}`);
     const list = () => {
       const rows = teams.filter(t => (!payFilter || (t.payment_status === "success") === (payFilter === "success")) &&
-        [t.code, t.team_name, ...t.members.flatMap(m => [m.name, m.phone])].join(" ").toLowerCase().includes(search.toLowerCase()));
+        [t.code, t.team_name, t.domain, ...t.members.flatMap(m => [m.name, m.phone])].join(" ").toLowerCase().includes(search.toLowerCase()));
       render($("#list"), rows.length ? html`<div class="scroll"><table>
-        <thead><tr><th>Team</th><th>Team number</th><th>Members</th><th>Entry</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        <thead><tr><th>Team</th><th>Team number</th><th>Members</th><th>Domain and entry</th><th>Status</th><th>Action</th></tr></thead><tbody>
         ${rows.map(t => html`<tr><td><b>${t.team_name}</b><small>${t.code}</small></td>
           <td><form class="inline-form" data-number="${t.id}"><input name="no" type="number" min="1" required value="${t.team_no ?? ""}" aria-label="Team number for ${t.code}"><button class="btn small ghost">Save</button></form></td>
           <td>${t.members.map(m => html`<div>${m.name} <small class="inline">${m.phone}</small></div>`)}</td>
-          <td>${CATEGORIES[t.category].label}<small>${rupees(t.fee)}</small></td>
+          <td><b>${t.domain || "No domain"}</b><small>${CATEGORIES[t.category].label}, ${rupees(t.fee)}</small></td>
           <td>${payBadge(t.payment_status)}</td>
           <td class="actions">${t.payment_status !== "success"
               ? html`<button class="btn small" data-pay="${t.id}" data-status="success">Mark paid</button>`
@@ -99,8 +99,8 @@ gate("admin", async () => {
     $("#number").onclick = e => rpc(e.target, "assign_team_numbers", {}, "Team numbers assigned");
     $("#search").oninput = e => { search = e.target.value; list(); };
     $("#payfilter").onchange = e => { payFilter = e.target.value; list(); };
-    $("#csv").onclick = () => downloadCSV("hackforge-teams.csv", [["Team number", "Registration", "Entry", "Fee", "Payment", "Room", "Member", "Mobile", "Email", "Branch", "Year", "Roll no", "Leader"],
-      ...teams.flatMap(t => t.members.map(m => [t.team_no, t.code, t.category, t.fee, PAY[t.payment_status][0], t.rooms?.number, m.name, m.phone, m.email, m.branch, m.year, m.roll_no, m.is_leader ? "yes" : ""]))]);
+    $("#csv").onclick = () => downloadCSV("hackforge-teams.csv", [["Team number", "Registration", "Domain", "Entry", "Fee", "Payment", "Room", "Member", "Mobile", "Email", "Branch", "Year", "Roll no", "Leader"],
+      ...teams.flatMap(t => t.members.map(m => [t.team_no, t.code, t.domain, t.category, t.fee, PAY[t.payment_status][0], t.rooms?.number, m.name, m.phone, m.email, m.branch, m.year, m.roll_no, m.is_leader ? "yes" : ""]))]);
     view.onclick = e => {
       const d = e.target.closest("[data-remove]");
       if (d) removeAccount(d, d.dataset.who, "The student's login, team, members and marks are all deleted.");

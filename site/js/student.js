@@ -26,6 +26,10 @@ gate("student", async me => {
           <div class="choices">${Object.entries(CATEGORIES).map(([k, v]) => html`<label class="choice"><input type="radio" name="category" value="${k}" ${k === category ? html`checked` : ""}>
             <span><b>${v.label}</b><small>${v.who}</small><em>${rupees(v.fee)}</em></span></label>`)}</div>
         </section>
+        <section class="panel"><h2>Domain</h2><div class="grid2">
+          <label>Domain you want to participate in<select name="domain" required><option value="">Choose your domain</option>
+            ${Object.entries(DOMAINS).map(([track, list]) => html`<optgroup label="${track}">${list.map(d => html`<option>${d}</option>`)}</optgroup>`)}</select></label>
+        </div></section>
         <section class="panel"><h2>Members</h2><p class="hint">Certificates use these names. Type them carefully.</p>
           ${Array.from({ length: size }, (_, i) => html`<fieldset><legend>${i === 0 ? "Team leader" : "Member " + (i + 1)}</legend><div class="grid3">
             <label>Full name<input name="m${i}_name" required maxlength="100" value="${i === 0 ? me.full_name : ""}"></label>
@@ -72,7 +76,7 @@ gate("student", async me => {
     const steps = [["Registered", true], ["Payment verified", paid], ["Room allotted", !!t.room_id], ["Results published", published]];
 
     render(app, html`
-      <div class="pagehead"><div><h1>${t.team_no ? t.team_name : "Team number not assigned yet"}</h1><p>Registration ${t.code}, ${CATEGORIES[t.category].label} entry</p></div>
+      <div class="pagehead"><div><h1>${t.team_no ? t.team_name : "Team number not assigned yet"}</h1><p>Registration ${t.code}, ${CATEGORIES[t.category].label} entry${t.domain ? ", " + t.domain : ""}</p></div>
         <button class="btn ghost" id="refresh">Refresh status</button></div>
       <ol class="progress">${steps.map(([s, done]) => html`<li class="${done ? "done" : ""}">${s}</li>`)}</ol>
 

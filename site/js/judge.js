@@ -66,7 +66,7 @@ gate("judge", async () => {
     const e = evalFor(t.id);
     const max = round.criteria.reduce((n, c) => n + Math.max(...c.options), 0);
     return html`<details class="panel team-card"><summary>
-        <span><b>${t.team_name}</b><small>${t.code}</small></span>
+        <span><b>${t.team_name}</b><small>${t.code}${t.domain ? ", " + t.domain : ""}</small></span>
         ${e ? badge(`${e.total} / ${max}`, "good") : badge("Not scored", "wait")}</summary>
       <p class="hint">${t.members.join(", ")}</p>
       <form class="score" data-team="${t.id}"><fieldset ${round.is_open ? "" : html`disabled`}>
