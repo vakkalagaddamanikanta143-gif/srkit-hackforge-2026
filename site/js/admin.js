@@ -7,6 +7,10 @@ gate("admin", async () => {
     q(sb.from("judge_rooms").select("*"))
   ]);
   const rpc = (button, name, args, done) => act(button, async () => { await q(sb.rpc(name, args)); await refresh(); }, done);
+  const removeAccount = (button, who, effect) => {
+    if (confirm(`Permanently delete ${who}? ${effect} This cannot be undone.`))
+      rpc(button, "remove_account", { p_user: button.dataset.remove }, "Account deleted");
+  };
   const judgesIn = (roomId, people, links) => links.filter(l => l.room_id === roomId)
     .map(l => people.find(p => p.id === l.judge_id)).filter(p => p?.status === "approved").map(p => p.full_name).join(", ");
 
@@ -45,11 +49,13 @@ gate("admin", async () => {
               : p.requested_rooms}</td>
           <td>${badge(p.status, { approved: "good", pending: "wait", rejected: "bad" }[p.status])}</td>
           <td class="actions">${p.status !== "approved" ? html`<button class="btn small" data-user="${p.id}" data-status="approved">Approve</button>` : ""}
-            ${p.status !== "rejected" ? html`<button class="btn small ghost" data-user="${p.id}" data-status="rejected">${p.status === "approved" ? "Remove access" : "Reject"}</button>` : ""}</td></tr>`; })}
+            ${p.status !== "rejected" ? html`<button class="btn small ghost" data-user="${p.id}" data-status="rejected">${p.status === "approved" ? "Remove access" : "Reject"}</button>` : ""}
+            <button class="btn small ghost" data-remove="${p.id}" data-who="${p.full_name || p.email}" data-role="${p.role}">Delete</button></td></tr>`; })}
       </tbody></table></div>`}</section>`);
     view.onclick = e => {
-      const b = e.target.closest("[data-user]");
+      const b = e.target.closest("[data-user]"), d = e.target.closest("[data-remove]");
       if (b) rpc(b, "set_account_status", { p_user: b.dataset.user, p_status: b.dataset.status }, "Account " + b.dataset.status);
+      if (d) removeAccount(d, d.dataset.who, d.dataset.role === "judge" ? "Every mark this judge has given is deleted too." : "They will no longer be able to sign in.");
     };
     $$("[data-rooms]", view).forEach(f => f.onsubmit = e => { e.preventDefault(); rpc(e.submitter, "set_judge_rooms", { p_judge: f.dataset.rooms, p_rooms: f.rooms.value }, "Rooms saved"); });
   }
@@ -57,7 +63,8 @@ gate("admin", async () => {
   /* ───── Teams and payments ───── */
   let payFilter = "", search = "";
   async function teamsView(view) {
-    const [teams] = await all();
+    const [teams, , people] = await all();
+    const noTeam = people.filter(p => p.role === "student" && !teams.some(t => t.leader_id === p.id));
     teams.sort((a, b) => (a.team_no ?? 1e9) - (b.team_no ?? 1e9) || a.id - b.id);
     const unnumbered = teams.filter(t => !t.team_no).length;
     render(view, html`<section class="panel"><h2>Teams and payments</h2>
@@ -65,7 +72,12 @@ gate("admin", async () => {
       <div class="toolbar"><input id="search" type="search" placeholder="Search team, name or mobile" aria-label="Search" value="${search}">
         <select id="payfilter" aria-label="Payment status"><option value="">All payments</option><option value="pending" ${payFilter === "pending" ? html`selected` : ""}>Verification pending</option><option value="success" ${payFilter === "success" ? html`selected` : ""}>Payment success</option></select>
         <button class="btn ghost" id="csv">Download all (CSV)</button></div>
-      <div id="list"></div></section>`);
+      <div id="list"></div></section>
+      ${noTeam.length ? html`<section class="panel"><h2>Student accounts without a team (${noTeam.length})</h2>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Contact</th><th>Action</th></tr></thead><tbody>
+        ${noTeam.map(p => html`<tr><td><b>${p.full_name}</b></td><td>${p.phone}<small>${p.email}</small></td>
+          <td class="actions"><button class="btn small ghost" data-remove="${p.id}" data-who="${p.full_name || p.email}">Delete</button></td></tr>`)}
+        </tbody></table></div></section>` : ""}`);
     const list = () => {
       const rows = teams.filter(t => (!payFilter || (t.payment_status === "success") === (payFilter === "success")) &&
         [t.code, t.team_name, ...t.members.flatMap(m => [m.name, m.phone])].join(" ").toLowerCase().includes(search.toLowerCase()));
@@ -78,7 +90,8 @@ gate("admin", async () => {
           <td>${payBadge(t.payment_status)}</td>
           <td class="actions">${t.payment_status !== "success"
               ? html`<button class="btn small" data-pay="${t.id}" data-status="success">Mark paid</button>`
-              : html`<button class="btn small ghost" data-pay="${t.id}" data-status="unpaid">Undo payment</button>`}</td></tr>`)}
+              : html`<button class="btn small ghost" data-pay="${t.id}" data-status="unpaid">Undo payment</button>`}
+            <button class="btn small ghost" data-remove="${t.leader_id}" data-who="${t.team_no ? t.team_name : t.code}">Delete</button></td></tr>`)}
         </tbody></table></div>` : html`<p class="empty">No teams match.</p>`);
       $$("[data-number]", view).forEach(f => f.onsubmit = e => { e.preventDefault(); rpc(e.submitter, "set_team_number", { p_team: +f.dataset.number, p_no: +f.elements.no.value }, "Team number saved"); });
     };
@@ -88,7 +101,9 @@ gate("admin", async () => {
     $("#payfilter").onchange = e => { payFilter = e.target.value; list(); };
     $("#csv").onclick = () => downloadCSV("hackforge-teams.csv", [["Team number", "Registration", "Entry", "Fee", "Payment", "Room", "Member", "Mobile", "Email", "Branch", "Year", "Roll no", "Leader"],
       ...teams.flatMap(t => t.members.map(m => [t.team_no, t.code, t.category, t.fee, PAY[t.payment_status][0], t.rooms?.number, m.name, m.phone, m.email, m.branch, m.year, m.roll_no, m.is_leader ? "yes" : ""]))]);
-    $("#list").onclick = e => {
+    view.onclick = e => {
+      const d = e.target.closest("[data-remove]");
+      if (d) removeAccount(d, d.dataset.who, "The student's login, team, members and marks are all deleted.");
       const pay = e.target.closest("[data-pay]");
       if (pay) rpc(pay, "set_payment", { p_team: +pay.dataset.pay, p_status: pay.dataset.status, p_note: "" }, "Payment status updated");
     };
