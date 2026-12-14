@@ -1,10 +1,13 @@
 gate("organiser", async () => {
   let filter = "", room = "";
   async function load() {
-    const [teams, rooms] = await Promise.all([
+    const [teams, rooms, settings, rounds] = await Promise.all([
       q(sb.from("teams").select("*, members(*), rooms(number)").order("id")),
-      q(sb.from("rooms").select("*").order("number"))
+      q(sb.from("rooms").select("*").order("number")),
+      q(sb.from("settings").select("*").single()),
+      q(sb.from("rounds").select("*").order("seq"))
     ]);
+    const board = settings.leaderboard_published ? await q(sb.rpc("leaderboard")) : null;
     const app = $("#app");
     render(app, html`
       <div class="pagehead"><div><h1>Event desk</h1><p>Find teams, direct them to rooms and mark who has arrived.</p></div>
@@ -20,7 +23,13 @@ gate("organiser", async () => {
           <select id="roomsel" aria-label="Room"><option value="">All rooms</option>${rooms.map(r => html`<option value="${r.id}" ${String(r.id) === room ? html`selected` : ""}>Room ${r.number}</option>`)}</select>
           <button class="btn ghost" id="csv">Download list (CSV)</button></div>
         <div id="list"></div>
+      </section>
+      <section class="panel"><h2>Results</h2>
+        ${board ? html`<div class="toolbar"><button class="btn ghost" id="lcsv">Download results (CSV)</button></div>${leaderboardTable(board, rounds)}`
+                : html`<p class="empty">Results will appear here after the admin publishes them.</p>`}
       </section>`);
+    $("#lcsv")?.addEventListener("click", () => downloadCSV("hackforge-results.csv", [["Rank", "Number", "Name", "Room", ...rounds.map(r => r.name), "Total"],
+      ...board.map(x => [x.rank, x.code, x.team_name, x.room, ...rounds.map(r => x.rounds[r.id]), x.total])]));
 
     const matches = t => (!room || String(t.room_id) === room) &&
       [t.code, t.team_name, ...t.members.flatMap(m => [m.name, m.phone])].join(" ").toLowerCase().includes(filter.toLowerCase());

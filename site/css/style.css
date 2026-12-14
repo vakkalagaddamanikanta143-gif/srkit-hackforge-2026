@@ -593,3 +593,14 @@ footer { background: var(--night); border-top-color: var(--gold); }
   .portal td.actions .btn { display: flex; margin: 3px 0; }
   .portal td small.inline { display: block; }
 }
+
+/* Loading animations */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.spin { display: inline-block; width: 1.1em; height: 1.1em; border: 3px solid var(--line, #ccd); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+.loader { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 60px 16px; font: 600 1.1rem HFSerif, Georgia, serif; color: var(--blue); animation: pulse 1.6s ease-in-out infinite; }
+.loader .spin { width: 1.6em; height: 1.6em; border-top-color: var(--gold, #e8b23f); border-right-color: var(--blue); }
+.btn.loading { position: relative; color: transparent !important; pointer-events: none; opacity: .85; }
+.btn.loading::after { content: ""; position: absolute; width: 1.1em; height: 1.1em; left: calc(50% - .55em); top: calc(50% - .55em); border: 3px solid #fff8; border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+.btn.ghost.loading::after { border-color: #2228; border-top-color: var(--blue); }
+@media (prefers-reduced-motion: reduce) { .spin, .btn.loading::after { animation-duration: 2.4s; } .loader { animation: none; } }

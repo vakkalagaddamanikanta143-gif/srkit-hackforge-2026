@@ -23,6 +23,7 @@ const val = v => v instanceof Safe ? v.s : Array.isArray(v) ? v.map(val).join(""
 const html = (str, ...vals) => new Safe(str.reduce((out, s, i) => out + s + (i < vals.length ? val(vals[i]) : ""), ""));
 const render = (el, content) => { el.innerHTML = val(content); };
 
+const loader = (text = "Loading") => html`<div class="loader" role="status"><span class="spin"></span><span>${text}…</span></div>`;
 const badge = (text, tone = "") => html`<span class="badge ${tone}">${text}</span>`;
 const payBadge = s => badge(...PAY[s]);
 const rupees = n => "₹" + Number(n).toLocaleString("en-IN");
@@ -45,10 +46,10 @@ async function q(promise) {
   return data;
 }
 async function act(button, fn, done) {
-  if (button) button.disabled = true;
+  if (button) { button.disabled = true; button.classList.add("loading"); }
   try { await fn(); if (done) toast(done); }
   catch (e) { toast(e.message || "Something went wrong. Check your internet connection and try again.", true); }
-  finally { if (button) button.disabled = false; }
+  finally { if (button) { button.disabled = false; button.classList.remove("loading"); } }
 }
 const formData = form => Object.fromEntries(new FormData(form));
 
@@ -94,6 +95,7 @@ async function gate(role, onReady) {
   shell(role);
   if (!configured) return setupNotice();
   const app = $("#app");
+  render(app, loader());
   try {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) return authScreen(role);
@@ -119,7 +121,7 @@ function authScreen(role) {
   const intro = {
     student: "One account per team. The team leader registers once and checks results here.",
     organiser: "Register as an organiser. You can sign in after the admin approves your account.",
-    judge: "Register with the room numbers where you will take presentations. The admin approves your account.",
+    judge: "Register with your details. The admin approves your account and allots your room.",
     admin: "Only the event admin can sign in here."
   }[role];
   const draw = () => {
@@ -135,7 +137,6 @@ function authScreen(role) {
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         <label>Password<input name="password" type="password" required minlength="${reg ? 8 : 1}" autocomplete="${reg ? "new-password" : "current-password"}">
           ${reg ? html`<small>At least 8 characters</small>` : ""}</label>
-        ${reg && role === "judge" ? html`<label>Room numbers you will judge<input name="rooms" required placeholder="e.g. 101, 102"><small>Separate several rooms with commas</small></label>` : ""}
         <button class="btn wide">${reg ? "Create account" : "Sign in"}</button>
         ${!reg ? html`<p class="hint">Forgot your password? Ask the organisers to reset it.</p>` : ""}
       </form></section>`);
@@ -146,7 +147,7 @@ function authScreen(role) {
       act(e.submitter, async () => {
         if (reg) {
           const data = await q(sb.auth.signUp({ email: f.email, password: f.password,
-            options: { data: { role, full_name: f.full_name, phone: f.phone, rooms: f.rooms || "" } } }));
+            options: { data: { role, full_name: f.full_name, phone: f.phone, rooms: "" } } }));
           if (!data.session) throw new Error("Account created. Confirm it from the email sent to you, then sign in.");
         } else {
           await q(sb.auth.signInWithPassword({ email: f.email, password: f.password }));
@@ -169,6 +170,7 @@ function tabs(views) {
     const view = document.createElement("div");   // fresh node so old event handlers are dropped
     view.id = "view";
     $("#view").replaceWith(view);
+    render(view, loader());
     try { await views[key][1](view); } catch (e) { render(view, html`<p class="empty">${e.message}</p>`); }
   };
   $$("[data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));

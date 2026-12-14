@@ -40,13 +40,13 @@ gate("admin", async () => {
     const staff = people.filter(p => p.role !== "student").sort((a, b) => (b.status === "pending") - (a.status === "pending"));
     render(view, html`<section class="panel"><h2>Organiser and judge accounts</h2>
       ${!staff.length ? html`<p class="empty">No requests yet. Share the organiser and judge registration pages.</p>` : html`<div class="scroll"><table>
-      <thead><tr><th>Person</th><th>Role</th><th>Judge's rooms</th><th>Status</th><th>Decision</th></tr></thead><tbody>
+      <thead><tr><th>Person</th><th>Role</th><th>Judge's rooms (type numbers, e.g. 101, 102)</th><th>Status</th><th>Decision</th></tr></thead><tbody>
       ${staff.map(p => {
         const current = links.filter(l => l.judge_id === p.id).map(l => rooms.find(r => r.id === l.room_id)?.number).join(", ");
         return html`<tr><td><b>${p.full_name}</b><small>${p.email}, ${p.phone}</small></td><td>${ROLE_NAMES[p.role]}</td>
           <td>${p.role !== "judge" ? "–" : p.status === "approved"
               ? html`<form class="inline-form" data-rooms="${p.id}"><input name="rooms" value="${current}" aria-label="Rooms for ${p.full_name}"><button class="btn small ghost">Save</button></form>`
-              : p.requested_rooms}</td>
+              : "Allot after approval"}</td>
           <td>${badge(p.status, { approved: "good", pending: "wait", rejected: "bad" }[p.status])}</td>
           <td class="actions">${p.status !== "approved" ? html`<button class="btn small" data-user="${p.id}" data-status="approved">Approve</button>` : ""}
             ${p.status !== "rejected" ? html`<button class="btn small ghost" data-user="${p.id}" data-status="rejected">${p.status === "approved" ? "Remove access" : "Reject"}</button>` : ""}
